@@ -13,6 +13,14 @@ export type GitHubInstallation = {
   suspended: boolean;
 };
 
+/** Installed on GitHub but not added to VPSPilot yet (only after a refresh). */
+export type GitHubPendingInstallation = {
+  id: number;
+  account_login: string;
+  account_type: string;
+  account_avatar_url: string | null;
+};
+
 export type GitHubStatus = {
   connected: boolean;
   webhooks_available: boolean;
@@ -27,6 +35,7 @@ export type GitHubStatus = {
     created_at: string;
   } | null;
   installations: GitHubInstallation[];
+  pending: GitHubPendingInstallation[];
 };
 
 export type GitHubRepo = {
@@ -54,9 +63,10 @@ function useSignedIn() {
   return useAuthStore((s) => s.status === "authenticated");
 }
 
+/** `refresh` asks GitHub for installations first (and lists the ones not added yet). */
 export function useGitHubStatus(refresh = false) {
   return useQuery({
-    queryKey: githubKeys.status,
+    queryKey: refresh ? [...githubKeys.status, "refresh"] : githubKeys.status,
     queryFn: () => api<GitHubStatus>(`/github/status${refresh ? "?refresh=true" : ""}`, { auth: true }),
     enabled: useSignedIn(),
     staleTime: 30_000,
@@ -122,6 +132,7 @@ export function useRegisterInstallation() {
       api<GitHubStatus>("/github/installations", { method: "POST", body: { installation_id: installationId }, auth: true }),
     onSuccess: (status) => {
       queryClient.setQueryData(githubKeys.status, status);
+      queryClient.invalidateQueries({ queryKey: githubKeys.status });
       queryClient.invalidateQueries({ queryKey: githubKeys.repos });
     },
   });

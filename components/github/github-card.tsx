@@ -4,13 +4,14 @@ import { useState } from "react";
 import { ConfirmDialog } from "@/components/dashboard/confirm-dialog";
 import { Icon } from "@/components/icons";
 import { Badge, Button, buttonClass, Callout, FormCard, Input, Label } from "@/components/ui";
-import { useDisconnectGitHub, useGitHubStatus, useStartGitHubConnect } from "@/lib/api/github";
+import { useDisconnectGitHub, useGitHubStatus, useRegisterInstallation, useStartGitHubConnect } from "@/lib/api/github";
 import { cn } from "@/lib/utils";
 
 /** GitHub connection: create the app, install it, see where it's installed. */
 export function GitHubCard() {
-  const status = useGitHubStatus();
+  const status = useGitHubStatus(true);
   const start = useStartGitHubConnect();
+  const register = useRegisterInstallation();
   const disconnect = useDisconnectGitHub();
   const [target, setTarget] = useState<"personal" | "org">("personal");
   const [org, setOrg] = useState("");
@@ -30,7 +31,7 @@ export function GitHubCard() {
     return (
       <FormCard
         title="GitHub"
-        description="Connect GitHub to import repositories (including private ones) and deploy automatically when you push. VPSPilot creates a private GitHub App just for this control plane, with read-only access to code."
+        description="Connect GitHub to import repositories (including private ones) and deploy automatically when you push. VPSPilot creates a GitHub App just for this control plane, with read-only access to code, that you can install on your account and on your organizations."
         footer={start.error ? <span className="text-err">{start.error.message}</span> : "You'll confirm on GitHub, then choose which repositories it can see."}
         action={
           <Button
@@ -47,8 +48,8 @@ export function GitHubCard() {
         <div className="grid gap-2 sm:grid-cols-2">
           {(
             [
-              ["personal", "Personal account", "Repositories you own or collaborate on."],
-              ["org", "Organization", "Created in an organization you administer."],
+              ["personal", "Personal account", "The app belongs to you. Install it on your account and any organization."],
+              ["org", "Organization", "The app belongs to an organization you administer, so its other owners can manage it."],
             ] as const
           ).map(([value, title, desc]) => (
             <label
@@ -129,7 +130,11 @@ export function GitHubCard() {
                 </div>
                 {inst.suspended && <Badge tone="warn">Suspended</Badge>}
                 <a
-                  href={`https://github.com/settings/installations/${inst.id}`}
+                  href={
+                    inst.account_type === "Organization"
+                      ? `https://github.com/organizations/${inst.account_login}/settings/installations/${inst.id}`
+                      : `https://github.com/settings/installations/${inst.id}`
+                  }
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg"
@@ -148,6 +153,51 @@ export function GitHubCard() {
             </a>
           </div>
         )}
+
+        {s.pending.length > 0 && (
+          <div className="mt-5">
+            <p className="text-sm font-medium">On GitHub, not added yet</p>
+            <p className="mt-1 text-xs text-muted">
+              Anyone can install the app, so other accounts only count once you add them here. Add the ones that are yours.
+            </p>
+            <div className="mt-3 overflow-hidden rounded-md border border-line">
+              {s.pending.map((p) => (
+                <div key={p.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
+                  {p.account_avatar_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={p.account_avatar_url} alt="" className="size-7 rounded-full" />
+                  ) : (
+                    <Icon name="github" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm">{p.account_login}</div>
+                    <div className="text-xs text-subtle">{p.account_type === "Organization" ? "Organization" : "Personal account"}</div>
+                  </div>
+                  <Button variant="secondary" size="sm" disabled={register.isPending} onClick={() => register.mutate(p.id)}>
+                    Add
+                  </Button>
+                </div>
+              ))}
+            </div>
+            {register.error && <p className="mt-2 text-xs text-err">{register.error.message}</p>}
+          </div>
+        )}
+
+        <div className="mt-4 flex gap-2 text-xs text-subtle">
+          <Icon name="info" size={14} className="mt-px shrink-0" />
+          <p>
+            Organization missing? Use <span className="text-muted">Add account or repos</span> and pick it on GitHub. If you aren&apos;t an owner of
+            the organization, GitHub asks one to approve, and it then shows up above to add (
+            <button type="button" onClick={() => status.refetch()} className="text-muted underline underline-offset-2 hover:text-fg">
+              {status.isFetching ? "checking…" : "check GitHub again"}
+            </button>
+            ). If GitHub only offers {app.owner_login}, the app was created before VPSPilot could be installed on organizations: turn on{" "}
+            <a href={`${settingsUrl}/advanced`} target="_blank" rel="noreferrer" className="text-muted underline underline-offset-2 hover:text-fg">
+              Make public
+            </a>{" "}
+            in its GitHub settings once, then try again.
+          </p>
+        </div>
       </FormCard>
       <ConfirmDialog
         open={confirm}
