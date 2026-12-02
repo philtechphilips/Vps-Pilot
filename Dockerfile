@@ -14,7 +14,10 @@ WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 # npm, Yarn and Corepack come with the base image but the server is plain
 # `node`: removing them drops their bundled packages (and their advisories).
-RUN useradd --system --uid 1001 nextjs \
+# The upgrade brings in Debian security fixes released since the base image.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 1001 nextjs \
     && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
        /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 COPY --from=build /app/.next/standalone ./
