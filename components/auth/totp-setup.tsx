@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { OtpInput } from "@/components/auth/code-step";
 import { CopyButton } from "@/components/copy-button";
 import { Icon } from "@/components/icons";
-import { Button } from "@/components/ui";
-import { useConfirmTotp, useStartTotpSetup } from "@/lib/api/auth";
+import { Button, Input, Label } from "@/components/ui";
+import { useConfirmTotp, useConfirmTotpReplace, useStartTotpReplace, useStartTotpSetup } from "@/lib/api/auth";
+import type { TotpSetup } from "@/lib/api/types";
 
 /**
  * Scan-and-confirm panel for an authenticator app. On success the one-time
@@ -14,19 +15,12 @@ import { useConfirmTotp, useStartTotpSetup } from "@/lib/api/auth";
 export function TotpSetupPanel({ onCancel }: { onCancel?: () => void }) {
   const start = useStartTotpSetup();
   const confirm = useConfirmTotp();
-  const [code, setCode] = useState("");
-  const [showKey, setShowKey] = useState(false);
 
   // Create the pending secret once when the panel opens.
   const { mutate: begin, isIdle } = start;
   useEffect(() => {
     if (isIdle) begin();
   }, [isIdle, begin]);
-
-  const submit = (value: string) => {
-    if (value.length !== 6 || confirm.isPending) return;
-    confirm.mutate(value, { onError: () => setCode("") });
-  };
 
   if (start.isPending || start.isIdle) {
     return (
@@ -48,8 +42,103 @@ export function TotpSetupPanel({ onCancel }: { onCancel?: () => void }) {
     );
   }
 
-  const setup = start.data!;
+  return (
+    <TotpScan
+      setup={start.data!}
+      onConfirm={(code, onError) => confirm.mutate(code, { onError })}
+      pending={confirm.isPending}
+      error={confirm.error}
+      onCancel={onCancel}
+      submitLabel="Turn on authenticator"
+    />
+  );
+}
+
+/**
+ * Moves the authenticator to a new app (a new phone): the password first,
+ * then scan and confirm. The current app keeps working until the new one is
+ * confirmed; the new recovery codes land in useRecoveryCodesStore.
+ */
+export function TotpReplacePanel({ onCancel }: { onCancel: () => void }) {
+  const start = useStartTotpReplace();
+  const confirm = useConfirmTotpReplace();
+  const [password, setPassword] = useState("");
+
+  if (!start.data) {
+    return (
+      <form
+        className="max-w-sm space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (password) start.mutate(password);
+        }}
+      >
+        <div>
+          <p className="text-sm font-medium text-fg">Confirm it&apos;s you</p>
+          <p className="mt-0.5 text-[13px] text-muted">Your current app keeps working until you confirm the new one.</p>
+        </div>
+        <div>
+          <Label htmlFor="totp-replace-password">Password</Label>
+          <Input
+            id="totp-replace-password"
+            type="password"
+            autoComplete="current-password"
+            autoFocus
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <p aria-live="polite" className="mt-2 min-h-5 text-sm text-err">
+            {start.error?.message}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" size="md" className="rounded-xl" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" size="md" className="flex-1 rounded-xl" disabled={!password || start.isPending}>
+            {start.isPending ? "Checking…" : "Continue"}
+          </Button>
+        </div>
+      </form>
+    );
+  }
+
+  const setup = start.data;
+  return (
+    <TotpScan
+      setup={setup}
+      onConfirm={(code, onError) => confirm.mutate({ token: setup.token, code }, { onError })}
+      pending={confirm.isPending}
+      error={confirm.error}
+      onCancel={onCancel}
+      submitLabel="Switch to this app"
+    />
+  );
+}
+
+function TotpScan({
+  setup,
+  onConfirm,
+  pending,
+  error,
+  onCancel,
+  submitLabel,
+}: {
+  setup: TotpSetup;
+  onConfirm: (code: string, onError: () => void) => void;
+  pending: boolean;
+  error: Error | null;
+  onCancel?: () => void;
+  submitLabel: string;
+}) {
+  const [code, setCode] = useState("");
+  const [showKey, setShowKey] = useState(false);
   const grouped = setup.secret.match(/.{1,4}/g)?.join(" ") ?? setup.secret;
+
+  const submit = (value: string) => {
+    if (value.length !== 6 || pending) return;
+    onConfirm(value, () => setCode(""));
+  };
 
   return (
     <div className="space-y-6">
@@ -94,10 +183,10 @@ export function TotpSetupPanel({ onCancel }: { onCancel?: () => void }) {
               }}
             >
               <div className="flex justify-start">
-                <OtpInput value={code} onChange={setCode} onComplete={submit} disabled={confirm.isPending} invalid={!!confirm.error} />
+                <OtpInput value={code} onChange={setCode} onComplete={submit} disabled={pending} invalid={!!error} />
               </div>
               <p aria-live="polite" className="mt-3 min-h-5 text-sm text-err">
-                {confirm.error?.message}
+                {error?.message}
               </p>
               <div className="mt-2 flex gap-2">
                 {onCancel && (
@@ -105,8 +194,8 @@ export function TotpSetupPanel({ onCancel }: { onCancel?: () => void }) {
                     Back
                   </Button>
                 )}
-                <Button type="submit" variant="primary" size="md" className="flex-1 rounded-xl" disabled={code.length !== 6 || confirm.isPending}>
-                  {confirm.isPending ? "Verifying…" : "Turn on authenticator"}
+                <Button type="submit" variant="primary" size="md" className="flex-1 rounded-xl" disabled={code.length !== 6 || pending}>
+                  {pending ? "Verifying…" : submitLabel}
                 </Button>
               </div>
             </form>

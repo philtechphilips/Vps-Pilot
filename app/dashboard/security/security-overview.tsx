@@ -19,6 +19,7 @@ const EVENT_LABELS: Record<string, string> = {
   password_changed: "Password changed",
   password_reset: "Password reset",
   authenticator_enabled: "Authenticator set up",
+  authenticator_replaced: "Authenticator changed",
   role_changed: "Role changed",
 };
 

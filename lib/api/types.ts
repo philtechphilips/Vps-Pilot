@@ -47,6 +47,9 @@ export type Message = { message: string };
 
 export type TotpSetup = { secret: string; otpauth_uri: string; qr_svg: string };
 
+/** A new authenticator for an account that has one; `token` carries the pending secret. */
+export type TotpReplace = TotpSetup & { token: string };
+
 export type TwoFactorStatus = {
   method: "email" | "totp" | null;
   totp_enabled: boolean;

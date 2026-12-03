@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
-import type { AuthResponse, Challenge, LoginResult, Message, SessionInfo, TotpSetup, TwoFactorStatus, User } from "@/lib/api/types";
+import type { AuthResponse, Challenge, LoginResult, Message, SessionInfo, TotpReplace, TotpSetup, TwoFactorStatus, User } from "@/lib/api/types";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useChallengeStore } from "@/lib/stores/challenge-store";
 import { useRecoveryCodesStore } from "@/lib/stores/recovery-codes-store";
@@ -164,22 +164,44 @@ export function useStartTotpSetup() {
 
 /** Confirms the authenticator with a code; returns one-time recovery codes. */
 export function useConfirmTotp() {
-  const queryClient = useQueryClient();
+  const onSuccess = useRecoveryCodesIssued();
   return useMutation({
     mutationFn: (code: string) =>
       api<{ recovery_codes: string[] }>("/auth/2fa/totp/confirm", { method: "POST", body: { code }, auth: true }),
-    onSuccess: async (data) => {
-      // Hold the codes before the user flips to "authenticator enabled", so
-      // whichever screen re-renders next can still show them.
-      useRecoveryCodesStore.getState().set(data.recovery_codes);
-      // Pull the updated user (totp_enabled, two_factor_method) into the store
-      // directly; invalidation alone only refetches queries that are mounted.
-      const user = await api<User>("/auth/me", { auth: true });
-      useAuthStore.getState().setUser(user);
-      queryClient.setQueryData(authKeys.me, user);
-      queryClient.invalidateQueries({ queryKey: authKeys.twoFactor });
-    },
+    onSuccess,
   });
+}
+
+/** Starts moving the authenticator to a new app; needs the password. The current app keeps working. */
+export function useStartTotpReplace() {
+  return useMutation({
+    mutationFn: (password: string) => api<TotpReplace>("/auth/2fa/totp/replace", { method: "POST", body: { password }, auth: true }),
+  });
+}
+
+/** Switches to the new app with a code from it; returns new one-time recovery codes. */
+export function useConfirmTotpReplace() {
+  const onSuccess = useRecoveryCodesIssued();
+  return useMutation({
+    mutationFn: (body: { token: string; code: string }) =>
+      api<{ recovery_codes: string[] }>("/auth/2fa/totp/replace/confirm", { method: "POST", body, auth: true }),
+    onSuccess,
+  });
+}
+
+function useRecoveryCodesIssued() {
+  const queryClient = useQueryClient();
+  return async (data: { recovery_codes: string[] }) => {
+    // Hold the codes before the user flips to "authenticator enabled", so
+    // whichever screen re-renders next can still show them.
+    useRecoveryCodesStore.getState().set(data.recovery_codes);
+    // Pull the updated user (totp_enabled, two_factor_method) into the store
+    // directly; invalidation alone only refetches queries that are mounted.
+    const user = await api<User>("/auth/me", { auth: true });
+    useAuthStore.getState().setUser(user);
+    queryClient.setQueryData(authKeys.me, user);
+    queryClient.invalidateQueries({ queryKey: authKeys.twoFactor });
+  };
 }
 
 export function useCompleteOnboarding() {
