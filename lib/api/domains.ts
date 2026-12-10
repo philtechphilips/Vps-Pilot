@@ -15,6 +15,10 @@ export type Domain = {
   application_id: string | null;
   application_name: string | null;
   redirect_to: string | null;
+  /** *.example.com: every name one level under it, each with its own certificate made on its first visit. */
+  wildcard: boolean;
+  /** Wildcards: the app's path the proxy asks (GET <path>?domain=<name>) before a certificate for a new name. */
+  check_path: string | null;
   tls_mode: TlsMode;
   status: "pending" | "active" | "error";
   error: string | null;
@@ -74,7 +78,7 @@ function useInvalidate() {
 export function useAddDomain() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (body: { hostname: string; application_id: string; tls_mode: TlsMode; redirect_www: boolean }) =>
+    mutationFn: (body: { hostname: string; application_id: string; tls_mode: TlsMode; redirect_www: boolean; check_path?: string }) =>
       api<Domain[]>("/domains", { method: "POST", body, auth: true }),
     onSuccess: invalidate,
   });
@@ -83,7 +87,7 @@ export function useAddDomain() {
 export function useUpdateDomain() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ id, tls_mode }: { id: string; tls_mode: TlsMode }) => api<Domain>(`/domains/${id}`, { method: "PATCH", body: { tls_mode }, auth: true }),
+    mutationFn: ({ id, ...body }: { id: string; tls_mode?: TlsMode; check_path?: string }) => api<Domain>(`/domains/${id}`, { method: "PATCH", body, auth: true }),
     onSuccess: invalidate,
   });
 }

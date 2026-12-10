@@ -17,6 +17,9 @@ const TLS_LABEL: Record<TlsMode, string> = {
   off: "No HTTPS",
 };
 
+/** The path the proxy asks before a wildcard's new certificate (same rule as the API). */
+const CHECK_PATH = /^\/[A-Za-z0-9._~/-]{0,200}$/;
+
 const PRIVATE_IP = /^(10\.|127\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|fc|fd|fe80|::1)/i;
 
 export function DomainsView() {
@@ -27,12 +30,24 @@ export function DomainsView() {
   const [appId, setAppId] = useState("");
   const [tls, setTls] = useState<TlsMode>("auto");
   const [www, setWww] = useState(false);
-  const valid = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(hostname.trim().replace(/\.$/, ""));
+  const [checkPath, setCheckPath] = useState("");
+  const wildcard = hostname.trim().startsWith("*.");
+  const valid = /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(hostname.trim().replace(/\.$/, ""));
+  const checkValid = !wildcard || checkPath.trim() === "" || CHECK_PATH.test(checkPath.trim());
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!valid || !appId) return;
-    add.mutate({ hostname: hostname.trim(), application_id: appId, tls_mode: tls, redirect_www: www }, { onSuccess: () => (setHostname(""), setWww(false)) });
+    if (!valid || !checkValid || !appId) return;
+    add.mutate(
+      {
+        hostname: hostname.trim(),
+        application_id: appId,
+        tls_mode: tls,
+        redirect_www: !wildcard && www,
+        check_path: wildcard && checkPath.trim() ? checkPath.trim() : undefined,
+      },
+      { onSuccess: () => (setHostname(""), setWww(false), setCheckPath("")) },
+    );
   };
 
   return (
@@ -40,7 +55,7 @@ export function DomainsView() {
       <Card className="p-4">
         <form className="space-y-3" onSubmit={submit}>
           <div className="flex flex-col gap-2 lg:flex-row">
-            <Input placeholder="shop.example.com" value={hostname} onChange={(e) => setHostname(e.target.value)} className="flex-1 font-mono" aria-label="Domain" />
+            <Input placeholder="shop.example.com or *.example.com" value={hostname} onChange={(e) => setHostname(e.target.value)} className="flex-1 font-mono" aria-label="Domain" />
             <Select value={appId} onChange={(e) => setAppId(e.target.value)} className="lg:w-56" aria-label="Application">
               <option value="" disabled>
                 {apps?.length ? "Assign to application…" : "Create an application first"}
@@ -58,14 +73,39 @@ export function DomainsView() {
                 </option>
               ))}
             </Select>
-            <Button type="submit" variant="primary" size="md" disabled={!valid || !appId || add.isPending}>
+            <Button type="submit" variant="primary" size="md" disabled={!valid || !checkValid || !appId || add.isPending}>
               {add.isPending ? "Adding…" : "Add"}
             </Button>
           </div>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
-            <input type="checkbox" checked={www} onChange={(e) => setWww(e.target.checked)} className="accent-[var(--color-accent)]" />
-            Also redirect <Mono>{hostname.trim().startsWith("www.") ? hostname.trim().slice(4) || "example.com" : `www.${hostname.trim() || "example.com"}`}</Mono> to it
-          </label>
+          {wildcard ? (
+            <div className="space-y-2">
+              <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+                <label htmlFor="check-path" className="shrink-0 text-xs text-muted">
+                  Ask the app first at
+                </label>
+                <Input
+                  id="check-path"
+                  placeholder="/tls/allowed"
+                  value={checkPath}
+                  onChange={(e) => setCheckPath(e.target.value)}
+                  className="font-mono lg:w-72"
+                  aria-invalid={!checkValid}
+                />
+              </div>
+              <p className="text-xs leading-relaxed text-subtle">
+                Every name one level under <Mono>{hostname.trim().slice(2) || "example.com"}</Mono> goes to the app, and gets its own certificate the first time someone visits it.
+                Before that, the proxy asks the app <Mono>GET {checkPath.trim() || "/path"}?domain=name</Mono>; a 2xx answer means yes. Without a path any name gets one, so
+                strangers could use up Let&apos;s Encrypt&apos;s weekly limit for the domain. Point a wildcard DNS record (<Mono>{hostname.trim() || "*.example.com"}</Mono>) at
+                the server.
+              </p>
+              {!checkValid && <p className="text-xs text-err">Enter a path starting with /, like /tls/allowed</p>}
+            </div>
+          ) : (
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
+              <input type="checkbox" checked={www} onChange={(e) => setWww(e.target.checked)} className="accent-[var(--color-accent)]" />
+              Also redirect <Mono>{hostname.trim().startsWith("www.") ? hostname.trim().slice(4) || "example.com" : `www.${hostname.trim() || "example.com"}`}</Mono> to it
+            </label>
+          )}
           {add.error && <p className="text-sm text-err">{add.error.message}</p>}
         </form>
       </Card>
@@ -118,9 +158,13 @@ function DomainCard({ d }: { d: Domain }) {
     <Card className="overflow-hidden">
       <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1">
-          <a href={domainUrl(d)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[17px] font-semibold tracking-tight hover:underline">
-            {d.hostname} <Icon name="external-link" size={14} className="text-subtle" />
-          </a>
+          {d.wildcard ? (
+            <span className="text-[17px] font-semibold tracking-tight">{d.hostname}</span>
+          ) : (
+            <a href={domainUrl(d)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[17px] font-semibold tracking-tight hover:underline">
+              {d.hostname} <Icon name="external-link" size={14} className="text-subtle" />
+            </a>
+          )}
           <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             <span className={cn("flex items-center gap-1.5", d.status === "error" ? "text-err" : d.status === "pending" ? "text-warn" : "text-ok")}>
               <Icon name={d.status === "error" ? "x-circle" : d.status === "pending" ? "clock" : "check-circle"} size={16} />
@@ -158,6 +202,7 @@ function DomainCard({ d }: { d: Domain }) {
               {d.access.allow.length > 0 && <span>Only from {d.access.allow.join(", ")}</span>}
             </p>
           )}
+          {d.wildcard && d.tls_mode === "auto" && <CheckPath d={d} />}
           {d.status === "error" && d.error && <p className="mt-2 text-sm text-err">{d.error}</p>}
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
@@ -239,6 +284,7 @@ function DomainCard({ d }: { d: Domain }) {
 function Certificate({ d }: { d: Domain }) {
   if (d.tls_mode === "off") return <span className="text-muted">HTTP only</span>;
   if (d.tls_mode === "internal") return <span className="text-muted">Internal certificate · browsers will warn</span>;
+  if (d.wildcard) return <span className="text-muted">A certificate per name, made on its first visit</span>;
   if (d.cert_expires_at && d.cert_days_left !== null) {
     const warn = d.cert_days_left < 14;
     return warn ? (
@@ -251,6 +297,50 @@ function Certificate({ d }: { d: Domain }) {
   }
   if (d.cert_error) return <Badge tone={d.dns_status === "ok" ? "err" : "neutral"}>{d.dns_status === "ok" ? "Issuance pending or failed" : "Waiting for DNS"}</Badge>;
   return <Badge tone="blue">Issuing…</Badge>;
+}
+
+/** Which names under a wildcard get a certificate: the app's answer at a path, or any name. */
+function CheckPath({ d }: { d: Domain }) {
+  const update = useUpdateDomain();
+  const [editing, setEditing] = useState(false);
+  const [path, setPath] = useState(d.check_path ?? "");
+  const ok = path.trim() === "" || CHECK_PATH.test(path.trim());
+
+  if (!editing) {
+    return (
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        {d.check_path ? (
+          <span>
+            Asks the app at <Mono>{d.check_path}?domain=name</Mono> before each new name&apos;s certificate
+          </span>
+        ) : (
+          <span className="text-warn">Any name under it gets a certificate; set a path so only the app&apos;s names do</span>
+        )}
+        <button type="button" className="text-fg underline-offset-2 hover:underline" onClick={() => (setPath(d.check_path ?? ""), setEditing(true))}>
+          Change
+        </button>
+      </p>
+    );
+  }
+  return (
+    <form
+      className="mt-2 flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ok) return;
+        update.mutate({ id: d.id, check_path: path.trim() }, { onSuccess: () => setEditing(false) });
+      }}
+    >
+      <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="/tls/allowed" className="w-64 font-mono" aria-label={`Path the proxy asks for ${d.hostname}`} aria-invalid={!ok} />
+      <Button type="submit" variant="primary" size="md" disabled={!ok || update.isPending}>
+        {update.isPending ? "Saving…" : "Save"}
+      </Button>
+      <Button type="button" variant="secondary" size="md" onClick={() => setEditing(false)}>
+        Cancel
+      </Button>
+      {update.error && <span className="text-xs text-err">{update.error.message}</span>}
+    </form>
+  );
 }
 
 function ProtectDialog({ d, onClose }: { d: Domain; onClose: () => void }) {
