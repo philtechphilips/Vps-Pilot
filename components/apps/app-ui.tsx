@@ -138,7 +138,7 @@ export function envProblem(rows: EnvDraft[]): string | null {
     if (seen.has(r.key)) return `${r.key} is listed twice`;
     seen.add(r.key);
     if (/[\r\n]/.test(r.value)) return `${r.key}: values must be a single line`;
-    if (!r.value && !(r.secret && r.stored)) return `${r.key} needs a value`;
+    // An empty value is allowed, as in a .env file (KEY=).
   }
   return null;
 }

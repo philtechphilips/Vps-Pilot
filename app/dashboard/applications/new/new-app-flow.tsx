@@ -400,7 +400,10 @@ export function NewAppFlow() {
           <Button type="submit" variant="primary" size="md" className="w-full" disabled={!!problem || create.isPending}>
             {create.isPending ? "Queuing deployment…" : "Deploy"}
           </Button>
-          {problem && (repo || image || nameTouched) && <p className="-mt-2 text-center text-xs text-subtle">{problem}</p>}
+          {/* Why Deploy is disabled, once anything has been filled in. */}
+          {problem && (picked || repo || image || nameTouched || env.some((r) => r.key || r.value)) && (
+            <p className="-mt-2 text-center text-xs text-subtle">{problem}</p>
+          )}
         </div>
       </Card>
     </form>
