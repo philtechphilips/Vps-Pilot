@@ -33,6 +33,7 @@ import { PreviewsSection } from "./previews";
 import { TrafficSection } from "./traffic";
 import { UsageSection } from "./usage";
 import { UptimeSection } from "./uptime";
+import { WorkersSection } from "./workers";
 
 export function AppDetailView() {
   const { id } = useParams<{ id: string }>();
@@ -290,6 +291,7 @@ export function AppDetailView() {
 
         <EnvSection key={`env-${a.id}`} app={a} onRedeploy={() => deploy.mutate(undefined, { onSuccess: (d) => goTo(d.id) })} />
         <SettingsSection key={`settings-${a.id}`} app={a} />
+        <WorkersSection key={`workers-${a.id}`} app={a} onRedeploy={() => deploy.mutate(undefined, { onSuccess: (d) => goTo(d.id) })} />
         <PreviewsSection key={`previews-${a.id}`} app={a} />
         <RunCommandSection app={a} />
         <CronSection app={a} />

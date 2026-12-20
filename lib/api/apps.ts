@@ -6,6 +6,9 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 
 export type DeploymentStatus = "queued" | "running" | "succeeded" | "failed" | "canceled";
 
+/** A long-running process beside a Docker app (queue worker, scheduler...). */
+export type Worker = { name: string; command: string };
+
 export type Deployment = {
   id: string;
   application_id: string;
@@ -73,6 +76,9 @@ export type App = {
   private_port: boolean;
   /** Error lines containing any of these aren't counted for alerts. */
   error_ignore: string[];
+  workers: Worker[];
+  /** What the agent detected, e.g. "Laravel 13 · PHP 8.4". */
+  build_plan: string | null;
   env: EnvVar[];
   /** Previews: pr-<n>.<preview_domain>, with preview_env overriding env. */
   preview_domain: string | null;
@@ -132,6 +138,7 @@ export type AppUpdate = Partial<
     | "memory_limit"
     | "data_path"
     | "error_ignore"
+    | "workers"
     | "release_command"
     | "private_port"
   >

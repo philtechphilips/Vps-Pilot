@@ -30,10 +30,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const key = (l: LogLine) => `${l.t}|${l.s}|${l.m}`;
 
 /** One read: queue it on the agent and wait for the answer. */
-async function readOnce(appId: string, lines: number, since: string | null, alive: () => boolean): Promise<LogsReply | null> {
+async function readOnce(appId: string, lines: number, since: string | null, worker: string | null, alive: () => boolean): Promise<LogsReply | null> {
   const { job_id } = await api<{ job_id: string }>(`/applications/${appId}/logs`, {
     method: "POST",
-    body: since ? { lines, since } : { lines },
+    body: { lines, ...(since ? { since } : {}), ...(worker ? { worker } : {}) },
     auth: true,
   });
   const deadline = Date.now() + 45_000;
@@ -46,9 +46,14 @@ async function readOnce(appId: string, lines: number, since: string | null, aliv
   throw new ApiError(504, "The agent didn't answer in time. Is the server online?");
 }
 
-/** The app's runtime output; with `follow`, keeps appending new lines.
- * Pausing freezes the view; resuming continues from the last line. */
-export function useRuntimeLogs(appId: string | undefined, lines: number, follow: boolean): RuntimeLogs & { refresh: () => void } {
+/** The app's runtime output (or one of its workers'); with `follow`, keeps
+ * appending new lines. Pausing freezes the view; resuming continues from the last line. */
+export function useRuntimeLogs(
+  appId: string | undefined,
+  lines: number,
+  follow: boolean,
+  worker: string | null = null,
+): RuntimeLogs & { refresh: () => void } {
   const [state, setState] = useState<Omit<RuntimeLogs, "loading"> & { loadedKey: string | null }>({
     lines: [],
     state: null,
@@ -59,8 +64,8 @@ export function useRuntimeLogs(appId: string | undefined, lines: number, follow:
     loadedKey: null,
   });
   const [nonce, setNonce] = useState(0);
-  // Loading until the first answer for the current app/line count/refresh.
-  const currentKey = `${appId}:${lines}:${nonce}`;
+  // Loading until the first answer for the current app/worker/line count/refresh.
+  const currentKey = `${appId}:${worker}:${lines}:${nonce}`;
   const followRef = useRef(follow);
   const runId = useRef(0); // bumping it stops the running loop
   const running = useRef(false);
@@ -80,7 +85,7 @@ export function useRuntimeLogs(appId: string | undefined, lines: number, follow:
       try {
         while (alive()) {
           try {
-            const reply = await readOnce(appId, lines, since.current, alive);
+            const reply = await readOnce(appId, lines, since.current, worker, alive);
             if (!reply || !alive()) return;
             // Paused while this refresh was in flight: keep the view frozen
             // (resuming reads these lines again from `since`).
@@ -114,19 +119,19 @@ export function useRuntimeLogs(appId: string | undefined, lines: number, follow:
         if (alive()) running.current = false;
       }
     },
-    [appId, lines],
+    [appId, lines, worker],
   );
 
-  // (Re)load from scratch when the app, the line count or "refresh" changes.
+  // (Re)load from scratch when the app, worker, line count or "refresh" changes.
   useEffect(() => {
     const ids = runId;
     const busy = running;
-    void loop(true, `${appId}:${lines}:${nonce}`);
+    void loop(true, `${appId}:${worker}:${lines}:${nonce}`);
     return () => {
       ids.current++;
       busy.current = false;
     };
-  }, [loop, appId, lines, nonce]);
+  }, [loop, appId, worker, lines, nonce]);
 
   // Resume following without reloading.
   useEffect(() => {

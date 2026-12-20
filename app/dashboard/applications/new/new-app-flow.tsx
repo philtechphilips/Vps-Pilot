@@ -207,7 +207,7 @@ export function NewAppFlow() {
             <p className="text-xs leading-relaxed text-subtle">
               {runtime === "docker" ? (
                 <>
-                  No Dockerfile? Node.js, Bun, Python, Go, Rust and static sites are detected and built automatically.{" "}
+                  No Dockerfile? Node.js, Bun, Python, Laravel, Go, Rust and static sites are detected and built automatically.{" "}
                   <a href={docsUrl("deployments/builds")} target="_blank" rel="noreferrer" className="text-muted underline underline-offset-2 hover:text-fg">
                     See supported stacks
                   </a>

@@ -28,7 +28,10 @@ export function RuntimeLogsView() {
   const [stream, setStream] = useState<Stream>("all");
   const [q, setQ] = useState("");
   const [wrap, setWrap] = useState(true);
-  const logs = useRuntimeLogs(id, lines, follow);
+  // "" is the app itself; otherwise one of its workers.
+  const [worker, setWorker] = useState("");
+  const logs = useRuntimeLogs(id, lines, follow, worker || null);
+  const workers = app.data?.workers ?? [];
   const box = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
 
@@ -46,7 +49,7 @@ export function RuntimeLogsView() {
     const text = shown.map((l) => `${l.t} ${l.s === "err" ? "stderr" : "stdout"} ${l.m}`).join("\n") + "\n";
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    link.download = `${app.data?.name ?? "app"}-runtime.log`;
+    link.download = `${app.data?.name ?? "app"}${worker ? `-${worker}` : ""}-runtime.log`;
     link.click();
     URL.revokeObjectURL(link.href);
   };
@@ -93,8 +96,10 @@ export function RuntimeLogsView() {
           </Callout>
         )}
         {state === "missing" && (
-          <Callout icon="info" title="No running container yet">
-            Deploy the application first; its output shows up here once it starts.
+          <Callout icon="info" title={worker ? `The ${worker} worker isn't running` : "No running container yet"}>
+            {worker
+              ? "Workers start with the next deploy after they're added. Deploy the application to start it."
+              : "Deploy the application first; its output shows up here once it starts."}
           </Callout>
         )}
 
@@ -110,6 +115,16 @@ export function RuntimeLogsView() {
                 { value: "err", label: "stderr" },
               ]}
             />
+            {workers.length > 0 && (
+              <Select value={worker} onChange={(e) => setWorker(e.target.value)} className="w-44" aria-label="Process">
+                <option value="">App</option>
+                {workers.map((w) => (
+                  <option key={w.name} value={w.name}>
+                    Worker: {w.name}
+                  </option>
+                ))}
+              </Select>
+            )}
             <Select value={String(lines)} onChange={(e) => setLines(Number(e.target.value))} className="w-36" aria-label="Lines">
               {[100, 200, 500, 1000].map((n) => (
                 <option key={n} value={n}>
