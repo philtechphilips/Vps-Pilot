@@ -156,3 +156,58 @@ export function useDeleteServer() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: serverKeys.all }),
   });
 }
+
+/** Moving everything a server runs to another one. */
+export type ServerMoveStatus = "preparing" | "switching" | "forwarding" | "done" | "failed" | "canceled";
+
+export type ServerMove = {
+  id: string;
+  status: ServerMoveStatus;
+  step: "build" | "stop" | "databases" | "apps" | "files" | "domains" | "dns" | "finished";
+  source_server: { id: string; name: string; address: string | null } | null;
+  target_server: { id: string; name: string; address: string | null } | null;
+  forward_to: string | null;
+  apps: { id: string; name: string; runtime: string; port: number; old_port: number; stage: string }[];
+  databases: { id: string; name: string; engine: string; stage: string }[];
+  domains: { host: string; dns: "old" | "new" | "elsewhere" | "missing" | null }[];
+  certificates_missing: string[];
+  last_forwarded: string | null;
+  error: string | null;
+  created_at: string;
+  switched_at: string | null;
+  finished_at: string | null;
+};
+
+export type ServerMovePlan = {
+  apps: { id: string; name: string; runtime: string; deployed: boolean; files: boolean }[];
+  databases: { id: string; name: string; engine: string; mode: string }[];
+  domains: string[];
+  control_plane: boolean;
+  targets: { id: string; name: string; address: string | null; blockers: string[] }[];
+};
+
+export function useServerMove(id: string) {
+  return useQuery({
+    queryKey: [...serverKeys.detail(id), "move"],
+    queryFn: () => api<{ plan: ServerMovePlan; move: ServerMove | null }>(`/servers/${id}/move`, { auth: true }),
+    enabled: useSignedIn() && !!id,
+    refetchInterval: (q) => {
+      const status = q.state.data?.move?.status;
+      return status === "preparing" || status === "switching" ? 3_000 : status === "forwarding" ? 30_000 : false;
+    },
+  });
+}
+
+export function useServerMoveAction(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ action, body }: { action: "start" | "finish" | "cancel"; body?: { target_server_id: string; forward_to?: string } }) =>
+      api<ServerMove>(`/servers/${id}/move${action === "start" ? "" : `/${action}`}`, { method: "POST", body, auth: true }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: serverKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["applications"] });
+      queryClient.invalidateQueries({ queryKey: ["domains"] });
+      queryClient.invalidateQueries({ queryKey: ["databases"] });
+    },
+  });
+}

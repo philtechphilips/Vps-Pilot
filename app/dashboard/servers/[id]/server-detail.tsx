@@ -23,6 +23,7 @@ import {
 import { isActive, type JobType, useRunAction, useServerJobs } from "@/lib/api/jobs";
 import { formatBytes, formatDate, formatRate, formatUptime, timeAgo } from "@/lib/format";
 import { DiskSection } from "./disk";
+import { ServerMoveSection } from "./move";
 import { SecuritySection } from "./security";
 import { UpdatesSection } from "./updates";
 
@@ -441,6 +442,8 @@ export function ServerDetailView() {
                 )}
               </Card>
             </section>
+
+            <ServerMoveSection serverId={s.id} name={s.name} />
 
             <FormCard
               title="Agent identity"
