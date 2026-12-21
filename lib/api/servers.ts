@@ -173,6 +173,8 @@ export type ServerMove = {
   certificates_missing: string[];
   last_forwarded: string | null;
   error: string | null;
+  // The app that failed: its last output, and its deployment (full log).
+  failure: { app: string; deployment_id: string | null; output: string[] } | null;
   created_at: string;
   switched_at: string | null;
   finished_at: string | null;

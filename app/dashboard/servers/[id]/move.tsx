@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/dashboard/confirm-dialog";
 import { Icon } from "@/components/icons";
@@ -127,6 +128,7 @@ export function ServerMoveSection({ serverId, name }: { serverId: string; name: 
             {plan.control_plane && "VPSPilot itself runs on this server and stays here. "}
             Apps reached by this server&apos;s IP and port (not a domain) need the new address.
           </p>
+          {move?.status === "failed" && move.failure && <Failure failure={move.failure} />}
         </div>
       )}
       <ConfirmDialog
@@ -237,6 +239,31 @@ function Progress({ move }: { move: ServerMove }) {
             {move.last_forwarded ? ` (last visitor passed on ${timeAgo(move.last_forwarded)})` : ""}. Then you can shut {move.source_server?.name} down.
           </p>
         </div>
+      )}
+    </div>
+  );
+}
+
+function Failure({ failure }: { failure: NonNullable<ServerMove["failure"]> }) {
+  return (
+    <div className="space-y-2 border-t border-line pt-4">
+      <p className="text-sm text-muted">
+        What {failure.app} printed last on the new server:
+        {failure.deployment_id && (
+          <>
+            {" "}
+            <Link href={`/dashboard/deployments/${failure.deployment_id}`} className="text-fg underline underline-offset-2">
+              full deploy log
+            </Link>
+          </>
+        )}
+      </p>
+      {failure.output.length > 0 ? (
+        <pre className="thin-scrollbar max-h-64 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-[12px] leading-relaxed break-all whitespace-pre-wrap text-fg">
+          {failure.output.join("\n")}
+        </pre>
+      ) : (
+        <p className="text-sm text-subtle">Nothing: it failed before it printed anything.</p>
       )}
     </div>
   );
