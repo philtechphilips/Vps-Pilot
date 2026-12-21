@@ -9,7 +9,7 @@ import { formatDate, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const STEPS: { key: ServerMove["step"]; label: (m: ServerMove) => string }[] = [
-  { key: "build", label: (m) => `Build the apps on ${m.target_server?.name} and get their certificates` },
+  { key: "build", label: (m) => `Copy the git login, build the apps on ${m.target_server?.name} and get their certificates` },
   { key: "stop", label: (m) => `Stop the apps on ${m.source_server?.name}` },
   { key: "databases", label: () => "Copy the databases (data, logins and passwords)" },
   { key: "apps", label: (m) => `Start the apps on ${m.target_server?.name}` },
