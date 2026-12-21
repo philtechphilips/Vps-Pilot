@@ -9,7 +9,7 @@ import { formatDate, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const STEPS: { key: ServerMove["step"]; label: (m: ServerMove) => string }[] = [
-  { key: "build", label: (m) => `Copy the git login, build the apps on ${m.target_server?.name} and get their certificates` },
+  { key: "build", label: (m) => `Copy the apps' images to ${m.target_server?.name} (or build them there) and get their certificates` },
   { key: "stop", label: (m) => `Stop the apps on ${m.source_server?.name}` },
   { key: "databases", label: () => "Copy the databases (data, logins and passwords)" },
   { key: "apps", label: (m) => `Start the apps on ${m.target_server?.name}` },
@@ -121,7 +121,7 @@ export function ServerMoveSection({ serverId, name }: { serverId: string; name: 
             <Moves icon="globe" what="Domains" items={plan.domains} />
           </ul>
           <p className="text-xs text-subtle">
-            Docker apps are built on the new server first, while this one keeps serving. Then the apps here stop for a few minutes while the data is copied (writes
+            Docker apps&apos; images are copied to the new server first (exactly what runs here), while this one keeps serving. Then the apps here stop for a few minutes while the data is copied (writes
             meanwhile would be lost otherwise), and everything starts on the new server.{" "}
             {external.length > 0 && "External databases stay where they are; make sure the new server may connect to them. "}
             {plan.control_plane && "VPSPilot itself runs on this server and stays here. "}
