@@ -550,9 +550,11 @@ function QueryTab({ d }: { d: DatabaseInstance }) {
                 onChange={(e) => (e.target.checked ? setConfirmWrites(true) : setWrites(false))}
                 className="accent-[var(--color-accent)]"
               />
-              <span className={writes ? "text-warn" : "text-muted"}>{writes ? "Writes allowed" : "Read-only"}</span>
+              <span className={writes ? "text-warn" : "text-muted"}>Allow writes</span>
             </label>
-            <span className="text-xs text-subtle">Up to 500 rows · 15 s limit · ⌘/Ctrl + Enter</span>
+            <span className="text-xs text-subtle">
+              {writes ? "Queries can change data" : "Read-only"} · Up to 500 rows · 15 s limit · ⌘/Ctrl + Enter
+            </span>
             <Button variant="primary" size="sm" icon="play" className="ml-auto" disabled={running || !sql.trim()} onClick={() => run()}>
               {running ? "Running…" : "Run"}
             </Button>
@@ -561,6 +563,7 @@ function QueryTab({ d }: { d: DatabaseInstance }) {
         {error && (
           <Callout tone="err" icon="x-circle">
             {error}
+            {!writes && /read[- ]only transaction/i.test(error) && " — this query changes data: tick Allow writes to run it."}
           </Callout>
         )}
         {result && <ResultGrid result={result} />}
